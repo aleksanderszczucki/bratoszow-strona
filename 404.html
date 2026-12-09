@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Strona w przygotowaniu</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f8f1e0; color: #14281d;
+    font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 24px; }
+  main { width: 100%; max-width: 380px; }
+  h1 { font: 700 34px/1.1 Georgia, "Times New Roman", serif; margin: 0 0 8px; color: #1f4d32; }
+  p { margin: 0 0 20px; color: #3b4a40; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input { width: 100%; padding: 12px 14px; font: inherit; border: 2px solid #b9b39c; border-radius: 10px; background: #fff; }
+  input:focus { outline: 3px solid #8fc5a1; border-color: #1f4d32; }
+  button { margin-top: 14px; width: 100%; padding: 13px; font: inherit; font-weight: 700; color: #fff; background: #1f4d32; border: 0; border-radius: 10px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #msg { min-height: 1.5em; margin: 12px 0 0; color: #a33a22; font-weight: 600; }
+  small { display: block; margin-top: 22px; color: #6b6f63; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bratoszów</h1>
+  <p>Strona jest w przygotowaniu. Dostęp mają tylko zaproszone osoby.</p>
+  <form id="f">
+    <label for="p">Hasło</label>
+    <input id="p" type="password" autocomplete="current-password" required autofocus>
+    <button id="b" type="submit">Wejdź</button>
+    <p id="msg" role="alert"></p>
+  </form>
+  <small>Przeglądarka zapamięta dostęp na tym urządzeniu.</small>
+</main>
+<script>
+const CFG = {"salt":"BM5dd3ik3aV9v+JkBM24gQ==","iter":600000};
+const $ = (id) => document.getElementById(id);
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('msg'), btn = $('b');
+  msg.textContent = '';
+  if (!window.crypto?.subtle || !('serviceWorker' in navigator)) { msg.textContent = 'Ta przeglądarka nie obsługuje zabezpieczeń. Użyj Chrome, Edge, Safari lub Firefox, na adresie https.'; return; }
+  btn.disabled = true; btn.textContent = 'Sprawdzam…';
+  try {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode($('p').value), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(CFG.salt), iterations: CFG.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const buf = new Uint8Array(await (await fetch('/d/manifest.bin', { cache: 'no-cache' })).arrayBuffer());
+    try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12)); }
+    catch { msg.textContent = 'Nieprawidłowe hasło.'; btn.disabled = false; btn.textContent = 'Wejdź'; return; }
+    await new Promise((res, rej) => {
+      const r = indexedDB.open('bz-bramka', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('k');
+      r.onsuccess = () => { const t = r.result.transaction('k', 'readwrite'); t.objectStore('k').put(key, 'key'); t.oncomplete = res; t.onerror = () => rej(t.error); };
+      r.onerror = () => rej(r.error);
+    });
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    reg.active?.postMessage('reset');
+    if (!navigator.serviceWorker.controller) await new Promise((res) => { navigator.serviceWorker.addEventListener('controllerchange', res, { once: true }); setTimeout(res, 3000); });
+    location.replace(location.pathname === '/404.html' ? '/' : location.pathname + location.search + location.hash);
+  } catch (err) {
+    msg.textContent = 'Nie udało się wejść. Odśwież stronę i spróbuj jeszcze raz.';
+    btn.disabled = false; btn.textContent = 'Wejdź';
+  }
+});
+</script>
+</body>
+</html>
