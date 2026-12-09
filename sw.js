@@ -44,8 +44,16 @@ async function handle(req, path) {
   let ent = m[name];
   if (!ent && req.mode === 'navigate' && !name.includes('.')) ent = m[name + '.html'];
   if (!ent) return new Response('Nie ma takiej strony.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-  const r = await fetch('/d/' + ent.id + '.bin');
-  if (!r.ok) return new Response('Błąd wczytywania.', { status: 502 });
+  let r = await fetch('/d/' + ent.id + '.bin');
+  if (!r.ok) {
+    // strona mogła się właśnie zaktualizować (nowe nazwy plików): pobierz świeży spis i spróbuj raz jeszcze
+    manifestCache = null;
+    try { m = await getManifest(key); } catch { return fetch(req); }
+    ent = m[name] || (req.mode === 'navigate' && !name.includes('.') ? m[name + '.html'] : null);
+    if (!ent) return new Response('Nie ma takiej strony.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    r = await fetch('/d/' + ent.id + '.bin');
+    if (!r.ok) return new Response('Błąd wczytywania.', { status: 502 });
+  }
   try {
     const body = await decrypt(key, await r.arrayBuffer());
     return new Response(body, { headers: { 'content-type': ent.type, 'cache-control': 'no-store' } });
