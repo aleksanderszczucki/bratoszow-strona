@@ -35,6 +35,10 @@
   <small>Przeglądarka zapamięta dostęp na tym urządzeniu.</small>
 </main>
 <script>
+// Zabezpieczenia (szyfrowanie, service worker) działają tylko po https: stary adres http przenosimy na https://www.
+if (location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+  location.replace('https://www.bratoszow.pl' + location.pathname + location.search + location.hash);
+}
 const CFG = {"salt":"iA/H+jIhyYkLvaLkc3UlVQ==","iter":600000};
 const $ = (id) => document.getElementById(id);
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
